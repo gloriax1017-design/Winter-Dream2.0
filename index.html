@@ -1,0 +1,905 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WINTER DREAM | Merry Christmas</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden}
+body{background:#11172b;color:#f8e7f0;font-family:Georgia,serif}
+#scene{position:fixed;inset:0}
+canvas{display:block}
+header{
+ position:fixed;top:4%;left:0;width:100%;
+ text-align:center;pointer-events:none;
+ text-shadow:0 0 25px #dbaacb;
+ z-index:2;opacity:0;
+ transition:opacity 2s;
+}
+header.show{opacity:1}
+header small{letter-spacing:.42em;font:10px Arial;color:#e9cbdc}
+h1{font-size:clamp(23px,4vw,40px);font-weight:400;letter-spacing:.16em;margin:12px 0}
+.hint{
+ position:fixed;bottom:20px;width:100%;text-align:center;
+ pointer-events:none;font:10px Arial;letter-spacing:.2em;
+ color:#ead8e6;opacity:.65
+}
+#loading{
+ position:fixed;inset:0;display:grid;place-items:center;
+ background:#11172b;color:#f1d9e8;font:12px Arial;
+ letter-spacing:.3em;z-index:5;transition:opacity 1s
+}
+</style>
+</head>
+<body>
+
+<div id="loading">CREATING WINTER DREAM...</div>
+<div id="scene"></div>
+
+<header id="title">
+ <small>WINTER DREAM · FANTASY CHRISTMAS</small>
+ <h1>Merry Christmas</h1>
+</header>
+
+<div class="hint">DRAG TO ROTATE · SCROLL TO ZOOM</div>
+
+<script type="importmap">
+{
+ "imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+ }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from
+'three/addons/controls/OrbitControls.js';
+
+// =================================================
+// 1. SCENE
+// =================================================
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x121a32);
+scene.fog=new THREE.FogExp2(0x172039,.018);
+
+const camera=new THREE.PerspectiveCamera(
+ 35,innerWidth/innerHeight,.1,120
+);
+camera.position.set(0,4.8,18);
+
+const renderer=new THREE.WebGLRenderer({
+ antialias:true
+});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.2;
+
+document.querySelector('#scene').appendChild(renderer.domElement);
+
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.target.set(0,3,0);
+controls.enableDamping=true;
+controls.dampingFactor=.055;
+controls.enablePan=false;
+controls.minDistance=9;
+controls.maxDistance=23;
+
+// =================================================
+// 2. LIGHTS
+// =================================================
+
+scene.add(new THREE.HemisphereLight(
+ 0xdceaff,0x493247,1.35
+));
+
+function pointLight(color,intensity,pos,distance){
+ const l=new THREE.PointLight(color,intensity,distance,2);
+ l.position.set(...pos);
+ scene.add(l);
+ return l;
+}
+
+pointLight(0xffc5df,105,[-4,7,5],26);
+pointLight(0x9bcfff,85,[5,4,-4],25);
+pointLight(0xf3b6d5,65,[0,5,5],22);
+
+const starLight=pointLight(0xffdfc5,32,[0,7,0],13);
+
+// =================================================
+// 3. HELPERS
+// =================================================
+
+const random=(a,b)=>a+Math.random()*(b-a);
+const up=new THREE.Vector3(0,1,0);
+
+function sphere(parent,material,pos,scale){
+ const m=new THREE.Mesh(
+  new THREE.SphereGeometry(1,16,12),material
+ );
+ m.position.set(...pos);
+ m.scale.set(...scale);
+ parent.add(m);
+ return m;
+}
+
+function rod(parent,material,a,b,r1,r2=r1){
+ const A=new THREE.Vector3(...a);
+ const B=new THREE.Vector3(...b);
+ const d=B.clone().sub(A);
+
+ const m=new THREE.Mesh(
+  new THREE.CylinderGeometry(r2,r1,d.length(),10),
+  material
+ );
+
+ m.position.copy(A).add(B).multiplyScalar(.5);
+ m.quaternion.setFromUnitVectors(up,d.normalize());
+ parent.add(m);
+ return m;
+}
+
+function smooth(t){
+ t=THREE.MathUtils.clamp(t,0,1);
+ return t*t*(3-2*t);
+}
+
+// =================================================
+// 4. TREE
+// =================================================
+
+const tree=new THREE.Group();
+scene.add(tree);
+tree.visible=false;
+
+const trunk=new THREE.Mesh(
+ new THREE.CylinderGeometry(.13,.24,6.1,20),
+ new THREE.MeshStandardMaterial({
+  color:0x60414b,roughness:.9
+ })
+);
+trunk.position.y=2.9;
+tree.add(trunk);
+
+const branchMat=new THREE.MeshStandardMaterial({
+ color:0x8c637e,roughness:.82
+});
+const twigMat=new THREE.MeshStandardMaterial({
+ color:0xc49ab2,roughness:.72
+});
+const needleMat=new THREE.MeshStandardMaterial({
+ color:0xd9b8ca,roughness:.68
+});
+
+const branchGeo=new THREE.CylinderGeometry(.38,.65,1,6);
+const needleGeo=new THREE.ConeGeometry(.5,1,5);
+const helper=new THREE.Object3D();
+
+function makeBranches(data,material,geometry,needle=false){
+ const mesh=new THREE.InstancedMesh(
+  geometry,material,data.length
+ );
+
+ data.forEach((b,i)=>{
+  const d=b.end.clone().sub(b.start);
+  const len=d.length();
+
+  helper.position.copy(b.start).add(b.end).multiplyScalar(.5);
+  helper.quaternion.setFromUnitVectors(up,d.normalize());
+
+  if(needle){
+   helper.scale.set(b.radius*2,len,b.radius*2);
+  }else{
+   helper.scale.set(b.radius,len,b.radius);
+  }
+
+  helper.updateMatrix();
+  mesh.setMatrixAt(i,helper.matrix);
+ });
+
+ mesh.instanceMatrix.needsUpdate=true;
+ tree.add(mesh);
+}
+
+const mainBranches=[];
+const secondaryBranches=[];
+const needles=[];
+
+for(let level=0;level<19;level++){
+ const t=level/19;
+ const y=.45+level*.315;
+ const radius=2.05*Math.pow(1-t,.88)+.07;
+ const count=14;
+
+ for(let j=0;j<count;j++){
+  const angle=j/count*Math.PI*2+level*.47+random(-.12,.12);
+  const length=radius*random(.76,1.02);
+
+  const start=new THREE.Vector3(0,y,0);
+  const end=new THREE.Vector3(
+   Math.cos(angle)*length,
+   y-random(.17,.34),
+   Math.sin(angle)*length
+  );
+
+  mainBranches.push({
+   start:start.clone(),
+   end:end.clone(),
+   radius:.09*(1-t*.5)
+  });
+
+  for(let s=1;s<=7;s++){
+   const u=s/8;
+   const anchor=start.clone().lerp(end,u);
+   const side=s%2===0?1:-1;
+   const a=angle+side*random(.35,.85);
+   const len=length*(.22+random(.04,.13))*(1-u*.42);
+
+   const tip=anchor.clone().add(
+    new THREE.Vector3(
+     Math.cos(a)*len,
+     -len*.28,
+     Math.sin(a)*len
+    )
+   );
+
+   secondaryBranches.push({
+    start:anchor.clone(),end:tip.clone(),radius:.027
+   });
+
+   for(let n=0;n<9;n++){
+    const p=anchor.clone().lerp(tip,(n+1)/10);
+
+    for(const sign of [-1,1]){
+     const na=a+sign*random(.35,.85);
+     const nl=random(.12,.24);
+
+     const q=p.clone().add(
+      new THREE.Vector3(
+       Math.cos(na)*nl,
+       -nl*.17,
+       Math.sin(na)*nl
+      )
+     );
+
+     needles.push({
+      start:p.clone(),
+      end:q.clone(),
+      radius:random(.009,.015)
+     });
+    }
+   }
+  }
+ }
+}
+
+makeBranches(mainBranches,branchMat,branchGeo);
+makeBranches(secondaryBranches,twigMat,branchGeo);
+makeBranches(needles,needleMat,needleGeo,true);
+
+// Pearls
+
+const pearlColors=[
+ 0xffd9e8,0xc8e2f7,0xf2c8dc,0xe5d3f1,0xffe9d3
+];
+
+for(let i=0;i<58;i++){
+ const y=random(.8,5.9);
+ const radius=2*Math.pow(1-y/6.5,.88)+.1;
+ const angle=random(0,Math.PI*2);
+ const size=random(.045,.085);
+
+ const pearl=new THREE.Mesh(
+  new THREE.SphereGeometry(size,20,16),
+  new THREE.MeshPhysicalMaterial({
+   color:pearlColors[i%5],
+   metalness:.35,
+   roughness:.16,
+   clearcoat:1
+  })
+ );
+
+ pearl.position.set(
+  Math.cos(angle)*radius,y,Math.sin(angle)*radius
+ );
+ tree.add(pearl);
+}
+
+// Twinkling lights
+
+const bulbs=[];
+const bulbGeo=new THREE.SphereGeometry(.026,10,8);
+const bulbColors=[0xffe6d3,0xffc9e0,0xcce7ff,0xfff3e7];
+
+for(let i=0;i<190;i++){
+ const y=random(.6,6.1);
+ const radius=2*Math.pow(1-y/6.5,.88)+.08;
+ const angle=random(0,Math.PI*2);
+ const color=bulbColors[i%4];
+
+ const mat=new THREE.MeshStandardMaterial({
+  color,
+  emissive:color,
+  emissiveIntensity:.45,
+  roughness:.25
+ });
+
+ const bulb=new THREE.Mesh(bulbGeo,mat);
+ bulb.position.set(
+  Math.cos(angle)*radius,y,Math.sin(angle)*radius
+ );
+ tree.add(bulb);
+
+ bulbs.push({
+  mesh:bulb,
+  phase:random(0,Math.PI*2),
+  speed:random(.5,1.1),
+  base:random(.2,.4)
+ });
+}
+
+// Star
+
+const starShape=new THREE.Shape();
+
+for(let i=0;i<16;i++){
+ const a=Math.PI/2+i*Math.PI/8;
+ const r=i%2===0?.49:.18;
+ const x=Math.cos(a)*r;
+ const y=Math.sin(a)*r;
+
+ if(i===0)starShape.moveTo(x,y);
+ else starShape.lineTo(x,y);
+}
+
+starShape.closePath();
+
+const star=new THREE.Mesh(
+ new THREE.ExtrudeGeometry(starShape,{
+  depth:.12,
+  bevelEnabled:true,
+  bevelSegments:4,
+  bevelSize:.035,
+  bevelThickness:.035
+ }),
+ new THREE.MeshStandardMaterial({
+  color:0xffe6c4,
+  metalness:.55,
+  roughness:.16,
+  emissive:0xffc5dc,
+  emissiveIntensity:1.6
+ })
+);
+
+star.position.set(0,6.55,0);
+tree.add(star);
+
+const starCore=new THREE.Mesh(
+ new THREE.SphereGeometry(.09,20,16),
+ new THREE.MeshBasicMaterial({color:0xffffff})
+);
+starCore.position.set(0,6.58,.12);
+tree.add(starCore);
+
+// Garland
+
+const garlandPoints=[];
+
+for(let i=0;i<=600;i++){
+ const t=i/600;
+ const y=.5+t*5.9;
+ const r=2*Math.pow(1-t,.88)+.05;
+ const a=t*5.5*Math.PI*2;
+
+ garlandPoints.push(
+  new THREE.Vector3(Math.cos(a)*r,y,Math.sin(a)*r)
+ );
+}
+
+tree.add(new THREE.Mesh(
+ new THREE.TubeGeometry(
+  new THREE.CatmullRomCurve3(garlandPoints),
+  600,.009,5,false
+ ),
+ new THREE.MeshStandardMaterial({
+  color:0xe8c5dc,metalness:.6,roughness:.25
+ })
+));
+
+// =================================================
+// 5. GROUND
+// =================================================
+
+const ground=new THREE.Mesh(
+ new THREE.CircleGeometry(40,96),
+ new THREE.MeshStandardMaterial({
+  color:0x17192b,roughness:.38,metalness:.2
+ })
+);
+ground.rotation.x=-Math.PI/2;
+ground.position.y=-.16;
+scene.add(ground);
+
+const base=new THREE.Mesh(
+ new THREE.CylinderGeometry(1.65,1.75,.17,80),
+ new THREE.MeshStandardMaterial({
+  color:0x594151,metalness:.7,roughness:.25
+ })
+);
+base.position.y=-.06;
+scene.add(base);
+
+// =================================================
+// 6. SNOW
+// =================================================
+
+const snowCount=1300;
+const snowPositions=new Float32Array(snowCount*3);
+const snowSpeeds=new Float32Array(snowCount);
+
+for(let i=0;i<snowCount;i++){
+ snowPositions[i*3]=random(-7,7);
+ snowPositions[i*3+1]=random(0,10);
+ snowPositions[i*3+2]=random(-5,5);
+ snowSpeeds[i]=random(.25,.85);
+}
+
+const snowGeo=new THREE.BufferGeometry();
+snowGeo.setAttribute(
+ 'position',new THREE.BufferAttribute(snowPositions,3)
+);
+
+const snow=new THREE.Points(
+ snowGeo,
+ new THREE.PointsMaterial({
+  color:0xf5edf7,
+  size:.035,
+  transparent:true,
+  opacity:.82,
+  depthWrite:false
+ })
+);
+scene.add(snow);
+snow.visible=false;
+
+// =================================================
+// 7. BACKGROUND ORBS
+// =================================================
+
+const glowColors=[0xe88bb8,0x85bce8,0xc59bd9,0xffd3e5];
+
+for(let i=0;i<32;i++){
+ const orb=new THREE.Mesh(
+  new THREE.SphereGeometry(random(.12,.32),16,12),
+  new THREE.MeshBasicMaterial({
+   color:glowColors[i%4],
+   transparent:true,
+   opacity:random(.035,.09),
+   depthWrite:false
+  })
+ );
+
+ orb.position.set(random(-8,8),random(.5,9),random(-6,-2));
+ scene.add(orb);
+}
+
+// =================================================
+// 8. SANTA CLAUS
+// =================================================
+
+const santaRed=new THREE.MeshStandardMaterial({
+ color:0xa51e35,roughness:.72
+});
+const santaWhite=new THREE.MeshStandardMaterial({
+ color:0xfff1e5,roughness:.65
+});
+const skin=new THREE.MeshStandardMaterial({
+ color:0xf0bd9d,roughness:.8
+});
+const dark=new THREE.MeshStandardMaterial({
+ color:0x38242b,roughness:.7
+});
+const gold=new THREE.MeshStandardMaterial({
+ color:0xe8b85e,metalness:.8,roughness:.22
+});
+const brown=new THREE.MeshStandardMaterial({
+ color:0x75452d,roughness:.8
+});
+
+function createSanta(){
+ const root=new THREE.Group();
+
+ sphere(root,santaRed,[0,.95,0],[.35,.48,.27]);
+ sphere(root,santaWhite,[0,.62,0],[.37,.12,.29]);
+ sphere(root,skin,[0,1.58,0],[.25,.27,.24]);
+
+ // Beard and moustache
+ sphere(root,santaWhite,[0,1.38,.13],[.21,.24,.16]);
+ sphere(root,santaWhite,[-.10,1.42,.25],[.12,.10,.09]);
+ sphere(root,santaWhite,[.10,1.42,.25],[.12,.10,.09]);
+
+ // Santa hat
+ sphere(root,santaRed,[0,1.86,0],[.22,.30,.22]);
+ sphere(root,santaWhite,[0,2.11,0],[.09,.09,.09]);
+ sphere(root,santaWhite,[0,1.78,0],[.25,.07,.24]);
+
+ sphere(root,dark,[-.085,1.62,.215],[.025,.035,.018]);
+ sphere(root,dark,[.085,1.62,.215],[.025,.035,.018]);
+
+ const arms=[];
+ const legs=[];
+
+ for(const side of [-1,1]){
+  const arm=new THREE.Group();
+  arm.position.set(side*.28,1.22,0);
+  root.add(arm);
+
+  rod(arm,santaRed,[0,0,0],[side*.12,-.36,0],.105,.075);
+  sphere(arm,santaWhite,[side*.12,-.36,0],[.09,.07,.09]);
+  arms.push(arm);
+
+  const leg=new THREE.Group();
+  leg.position.set(side*.15,.62,0);
+  root.add(leg);
+
+  rod(leg,santaRed,[0,0,0],[0,-.35,0],.12,.09);
+  sphere(leg,dark,[0,-.40,.07],[.15,.09,.22]);
+  legs.push(leg);
+ }
+
+ root.scale.setScalar(.9);
+ return {root,arms,legs};
+}
+
+const runningSanta=createSanta();
+scene.add(runningSanta.root);
+runningSanta.root.position.set(-9,0,0);
+
+// =================================================
+// 9. GOLDEN SLEIGH
+// =================================================
+
+const sleigh=new THREE.Group();
+scene.add(sleigh);
+
+sphere(sleigh,gold,[0,.48,0],[.95,.23,.43]);
+
+rod(sleigh,gold,[-.9,.55,0],[-.85,1,0],.09);
+rod(sleigh,gold,[-.85,1,0],[.8,1,0],.07);
+
+for(const z of [-.32,.32]){
+ rod(sleigh,gold,[-1.1,.13,z],[1,.13,z],.045);
+ rod(sleigh,gold,[1,.13,z],[1.2,.35,z],.045);
+ rod(sleigh,gold,[-1.1,.13,z],[-1.25,.34,z],.045);
+}
+
+// Decorative jewels
+
+for(let i=0;i<7;i++){
+ const jewel=new THREE.Mesh(
+  new THREE.SphereGeometry(.045,12,10),
+  new THREE.MeshBasicMaterial({color:0xffe6a0})
+ );
+ jewel.position.set(-.75+i*.24,.72,.44);
+ sleigh.add(jewel);
+}
+
+// Seated Santa
+
+const seatedSanta=createSanta();
+sleigh.add(seatedSanta.root);
+seatedSanta.root.position.set(-.25,.7,0);
+seatedSanta.root.scale.setScalar(.70);
+seatedSanta.root.rotation.z=-.12;
+
+// =================================================
+// 10. REINDEER
+// =================================================
+
+const reindeer=[];
+
+function createReindeer(z,size){
+ const deer=new THREE.Group();
+
+ sphere(deer,brown,[0,.85,0],[.45,.25,.23]);
+
+ rod(deer,brown,[.28,.88,0],[.57,1.28,0],.15,.11);
+
+ sphere(deer,brown,[.62,1.37,0],[.20,.23,.19]);
+ sphere(deer,skin,[.78,1.31,0],[.12,.10,.13]);
+
+ sphere(deer,dark,[.68,1.44,.16],[.025,.03,.02]);
+
+ // Red Rudolph nose
+ sphere(
+  deer,
+  new THREE.MeshBasicMaterial({color:0xff3434}),
+  [.86,1.34,0],
+  [.065,.065,.065]
+ );
+
+ // Antlers
+ for(const side of [-1,1]){
+  const z=side*.12;
+
+  rod(deer,gold,[.57,1.56,z],[.50,1.91,z],.035,.025);
+  rod(deer,gold,[.50,1.73,z],[.32,1.83,z],.025,.018);
+  rod(deer,gold,[.50,1.80,z],[.65,1.94,z],.022,.015);
+ }
+
+ const legs=[];
+
+ for(const x of [-.25,.25]){
+  for(const z of [-.13,.13]){
+   const leg=new THREE.Group();
+   leg.position.set(x,.76,z);
+   deer.add(leg);
+
+   rod(leg,brown,[0,0,0],[0,-.48,0],.065,.04);
+   sphere(leg,dark,[0,-.49,.025],[.07,.05,.09]);
+
+   legs.push(leg);
+  }
+ }
+
+ deer.position.set(1.85,0,z);
+ deer.scale.setScalar(size);
+ sleigh.add(deer);
+
+ reindeer.push({group:deer,legs});
+}
+
+createReindeer(-.48,.78);
+createReindeer(0,.88);
+createReindeer(.48,.78);
+
+// Reins
+for(const z of [-.22,.22]){
+ rod(sleigh,gold,[.55,.62,z],[1.75,.9,z],.018);
+}
+
+sleigh.position.set(-3.4,0,0);
+sleigh.visible=false;
+
+// =================================================
+// 11. MAGIC SNOW FORMING A CHRISTMAS TREE
+// =================================================
+
+const magicCount=1500;
+const magicPositions=new Float32Array(magicCount*3);
+const magicTargets=new Float32Array(magicCount*3);
+const magicPhases=new Float32Array(magicCount);
+
+for(let i=0;i<magicCount;i++){
+ const a=random(0,Math.PI*2);
+ const y=random(.25,6.65);
+ const r=2.05*Math.pow(1-y/6.9,.88);
+
+ magicPositions[i*3]=random(-8,8);
+ magicPositions[i*3+1]=random(0,9);
+ magicPositions[i*3+2]=random(-5,5);
+
+ magicTargets[i*3]=Math.cos(a)*r;
+ magicTargets[i*3+1]=y;
+ magicTargets[i*3+2]=Math.sin(a)*r;
+
+ magicPhases[i]=random(0,Math.PI*2);
+}
+
+const magicGeo=new THREE.BufferGeometry();
+magicGeo.setAttribute(
+ 'position',new THREE.BufferAttribute(magicPositions,3)
+);
+
+const magicSnow=new THREE.Points(
+ magicGeo,
+ new THREE.PointsMaterial({
+  color:0xffffff,size:.055,
+  transparent:true,opacity:.95,
+  depthWrite:false
+ })
+);
+scene.add(magicSnow);
+magicSnow.visible=false;
+
+// =================================================
+// 12. ANIMATION TIMELINE
+// =================================================
+
+const clock=new THREE.Clock();
+let elapsed=0;
+let treeRevealed=false;
+
+function animate(){
+ requestAnimationFrame(animate);
+
+ const delta=Math.min(clock.getDelta(),.05);
+ elapsed+=delta;
+ const time=elapsed;
+
+ if(time>11.3)controls.update();
+
+ // ---------------------------------------------
+ // A. SANTA RUNS INTO THE SCENE
+ // ---------------------------------------------
+
+ if(time<3.2){
+  const p=smooth(time/3.2);
+
+  runningSanta.root.visible=true;
+  runningSanta.root.position.x=THREE.MathUtils.lerp(-9,-4.15,p);
+  runningSanta.root.position.y=Math.abs(Math.sin(time*8))*.13;
+  runningSanta.root.rotation.z=Math.sin(time*8)*.055;
+
+  runningSanta.legs[0].rotation.z=Math.sin(time*10)*.62;
+  runningSanta.legs[1].rotation.z=-Math.sin(time*10)*.62;
+
+  runningSanta.arms[0].rotation.z=-Math.sin(time*10)*.55;
+  runningSanta.arms[1].rotation.z=Math.sin(time*10)*.55;
+
+ }else{
+  runningSanta.root.visible=false;
+ }
+
+ // ---------------------------------------------
+ // B. SLEIGH ARRIVES AND SANTA BOARDS
+ // ---------------------------------------------
+
+ if(time>=3 && time<7.8){
+  sleigh.visible=true;
+
+  if(time<4.5){
+   sleigh.position.set(-3.4,Math.sin(time*4)*.025,0);
+  }else{
+   const p=smooth((time-4.5)/3.3);
+
+   sleigh.position.x=THREE.MathUtils.lerp(-3.4,14,p);
+   sleigh.position.y=.2+p*3+Math.sin(time*5)*.09;
+   sleigh.rotation.z=-p*.12;
+   sleigh.scale.setScalar(1-p*.42);
+
+   for(const deer of reindeer){
+    deer.legs.forEach((leg,index)=>{
+     leg.rotation.z=Math.sin(
+      (time-4.5)*12+index*Math.PI
+     )*.48;
+    });
+   }
+  }
+ }
+
+ if(time>=7.8)sleigh.visible=false;
+
+ // ---------------------------------------------
+ // C. SNOWFALL AND TREE FORMATION
+ // ---------------------------------------------
+
+ if(time>=7.8 && time<11.2){
+  magicSnow.visible=true;
+  snow.visible=true;
+
+  const p=smooth((time-7.8)/3);
+  const positions=magicGeo.attributes.position.array;
+
+  for(let i=0;i<magicCount;i++){
+   const j=i*3;
+   const drift=Math.sin(
+    time*1.4+magicPhases[i]
+   )*.12*(1-p);
+
+   positions[j]=THREE.MathUtils.lerp(
+    magicPositions[j],magicTargets[j],p
+   )+drift;
+
+   positions[j+1]=THREE.MathUtils.lerp(
+    magicPositions[j+1],magicTargets[j+1],p
+   );
+
+   positions[j+2]=THREE.MathUtils.lerp(
+    magicPositions[j+2],magicTargets[j+2],p
+   );
+  }
+
+  magicGeo.attributes.position.needsUpdate=true;
+ }
+
+ // ---------------------------------------------
+ // D. REVEAL TREE
+ // ---------------------------------------------
+
+ if(time>=10.8 && !treeRevealed){
+  tree.visible=true;
+  magicSnow.visible=false;
+  treeRevealed=true;
+  document.querySelector('#title').classList.add('show');
+ }
+
+ // ---------------------------------------------
+ // E. FAST TREE ROTATION
+ // ---------------------------------------------
+
+ if(treeRevealed){
+  tree.rotation.y+=delta*1.05;
+  tree.position.y=Math.sin(time*.8)*.035;
+ }
+
+ // ---------------------------------------------
+ // F. LIGHTS TWINKLE
+ // ---------------------------------------------
+
+ for(const b of bulbs){
+  const pulse=.5+.5*Math.sin(
+   time*b.speed+b.phase
+  );
+
+  b.mesh.material.emissiveIntensity=
+   b.base+pulse*.75;
+
+  b.mesh.scale.setScalar(.9+pulse*.2);
+ }
+
+ star.material.emissiveIntensity=
+  1.5+.55*(.5+.5*Math.sin(time*1.5));
+
+ starLight.intensity=
+  30+12*(.5+.5*Math.sin(time*1.5));
+
+ // ---------------------------------------------
+ // G. CONTINUOUS SNOWFALL
+ // ---------------------------------------------
+
+ if(snow.visible){
+  const positions=snowGeo.attributes.position.array;
+
+  for(let i=0;i<snowCount;i++){
+   const j=i*3;
+
+   positions[j+1]-=snowSpeeds[i]*delta*1.5;
+   positions[j]+=Math.sin(time*.7+i)*delta*.12;
+
+   if(positions[j+1]<-.2){
+    positions[j+1]=10;
+    positions[j]=random(-7,7);
+    positions[j+2]=random(-5,5);
+   }
+  }
+
+  snowGeo.attributes.position.needsUpdate=true;
+ }
+
+ renderer.render(scene,camera);
+}
+
+animate();
+
+// =================================================
+// 13. RESPONSIVE
+// =================================================
+
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+
+ renderer.setSize(innerWidth,innerHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+});
+
+// Loading screen
+setTimeout(()=>{
+ const loading=document.querySelector('#loading');
+ loading.style.opacity='0';
+
+ setTimeout(()=>{
+  loading.style.display='none';
+ },1000);
+},700);
+
+</script>
+</body>
+</html>
